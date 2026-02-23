@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lazy Basketball Stats</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #242836;
+    --border: #2e3345;
+    --text: #e8eaf0;
+    --text-dim: #8b90a0;
+    --accent: #4a90ff;
+    --accent-glow: rgba(74, 144, 255, 0.3);
+    --green: #34c759;
+    --red: #ff3b5c;
+    --orange: #ff9f0a;
+    --radius: 12px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .screen { display: none; min-height: 100dvh; padding: 16px; padding-bottom: 32px; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  h2 { font-size: 17px; font-weight: 600; color: var(--text-dim); margin-bottom: 16px; }
+  h3 { font-size: 15px; font-weight: 600; color: var(--text-dim); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .header { padding: 12px 0 8px; }
+
+  button {
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    padding: 14px 24px;
+    width: 100%;
+    font-size: 17px;
+  }
+  .btn-primary:disabled { opacity: 0.4; pointer-events: none; }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    padding: 10px 16px;
+  }
+
+  .btn-small {
+    background: var(--surface2);
+    color: var(--text-dim);
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .btn-danger { background: var(--red); color: #fff; padding: 10px 16px; }
+
+  input[type="text"] {
+    font-family: inherit;
+    font-size: 16px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  input[type="text"]::placeholder { color: var(--text-dim); }
+
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  /* ========== SETUP SCREEN ========== */
+  .roster-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .roster-item {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .roster-item .num {
+    font-size: 14px; font-weight: 700; color: var(--text-dim);
+    min-width: 24px; text-align: center;
+  }
+  .roster-item input { flex: 1; }
+  .roster-item .remove-player {
+    background: none; color: var(--red); font-size: 20px; padding: 4px 8px;
+    border-radius: 8px; min-width: 36px;
+  }
+
+  .categories-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .cat-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface2); border-radius: 20px; padding: 8px 14px;
+    font-size: 14px; font-weight: 500;
+  }
+  .cat-chip .remove-cat {
+    background: none; color: var(--red); font-size: 16px; padding: 0 2px;
+    border-radius: 50%; line-height: 1;
+  }
+  .add-cat-row { display: flex; gap: 8px; }
+  .add-cat-row input { flex: 1; }
+
+  /* ========== GAME SCREEN ========== */
+  #game-screen { padding-bottom: 100px; }
+
+  .game-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; margin-bottom: 8px;
+  }
+  .game-header h1 { margin-bottom: 0; }
+  .game-timer { font-size: 15px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+  .mic-section { text-align: center; padding: 16px 0; }
+
+  .mic-btn {
+    width: 100px; height: 100px; border-radius: 50%;
+    background: var(--accent);
+    color: #fff; font-size: 40px;
+    display: inline-flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 0 var(--accent-glow);
+    transition: all 0.2s ease;
+    border: none; cursor: pointer;
+    position: relative;
+  }
+  .mic-btn.listening {
+    background: var(--red);
+    box-shadow: 0 0 0 12px rgba(255, 59, 92, 0.15);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 8px rgba(255, 59, 92, 0.15); }
+    50% { box-shadow: 0 0 0 18px rgba(255, 59, 92, 0.08); }
+  }
+
+  .mic-label { font-size: 14px; color: var(--text-dim); margin-top: 10px; }
+  .transcript-preview {
+    font-size: 15px; color: var(--orange); margin-top: 8px;
+    min-height: 22px; font-style: italic;
+  }
+
+  .feedback-toast {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+    padding: 16px 28px; border-radius: 16px; font-size: 18px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 100;
+    text-align: center;
+  }
+  .feedback-toast.success { background: var(--green); color: #fff; }
+  .feedback-toast.error { background: var(--red); color: #fff; }
+  .feedback-toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* Manual input */
+  .manual-section { margin-top: 8px; }
+  .manual-toggle {
+    background: none; color: var(--accent); font-size: 14px;
+    padding: 8px; text-decoration: underline; width: 100%; text-align: center;
+  }
+  .manual-grid {
+    display: none; flex-direction: column; gap: 12px; margin-top: 12px;
+  }
+  .manual-grid.open { display: flex; }
+  .manual-players {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  }
+  .manual-player-btn {
+    background: var(--surface2); color: var(--text); padding: 12px 8px;
+    font-size: 14px; border-radius: 10px; text-align: center;
+    border: 2px solid transparent; transition: all 0.15s;
+  }
+  .manual-player-btn.selected { border-color: var(--accent); background: rgba(74, 144, 255, 0.15); }
+  .manual-stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .manual-stat-btn {
+    background: var(--surface2); color: var(--text); padding: 12px 8px;
+    font-size: 14px; border-radius: 10px; text-align: center;
+    transition: all 0.15s;
+  }
+  .manual-stat-btn:active { background: var(--accent); }
+
+  /* Event feed */
+  .feed-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .event-feed { display: flex; flex-direction: column; gap: 6px; }
+  .event-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--surface); border-radius: 10px; padding: 10px 14px;
+    font-size: 14px; animation: slideIn 0.2s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } }
+  .event-item .event-text { flex: 1; }
+  .event-item .event-text strong { color: var(--accent); }
+  .event-item .event-time { color: var(--text-dim); font-size: 12px; margin: 0 12px; font-variant-numeric: tabular-nums; }
+  .event-item .undo-btn {
+    background: none; color: var(--red); font-size: 13px; padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  /* Quick scoreboard */
+  .scoreboard-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 0 16px; }
+  .scoreboard {
+    display: inline-flex; gap: 8px; padding: 4px 0 8px;
+    min-width: min-content;
+  }
+  .sb-player {
+    background: var(--surface); border-radius: 10px; padding: 8px 12px;
+    text-align: center; min-width: 70px;
+  }
+  .sb-player .sb-name { font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70px; }
+  .sb-player .sb-total { font-size: 20px; font-weight: 700; margin-top: 2px; }
+
+  /* ========== RECAP SCREEN ========== */
+  .recap-table-wrap {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    margin: 0 -16px; padding: 0 16px;
+  }
+  .recap-table {
+    width: 100%; min-width: 500px; border-collapse: collapse;
+    font-size: 14px;
+  }
+  .recap-table th, .recap-table td {
+    padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--border);
+  }
+  .recap-table th {
+    background: var(--surface2); font-weight: 600; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim);
+    position: sticky; top: 0;
+  }
+  .recap-table th:first-child, .recap-table td:first-child {
+    text-align: left; position: sticky; left: 0; background: var(--bg);
+    font-weight: 600; min-width: 100px;
+  }
+  .recap-table th:first-child { background: var(--surface2); }
+  .recap-table tr:last-child td { font-weight: 700; border-top: 2px solid var(--accent); }
+  .recap-table td.highlight { color: var(--accent); font-weight: 700; }
+
+  .recap-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .recap-actions button { flex: 1; min-width: 140px; }
+
+  .game-history { margin-top: 24px; }
+  .history-item {
+    background: var(--surface); border-radius: 10px; padding: 12px 14px;
+    margin-bottom: 8px; display: flex; justify-content: space-between;
+    align-items: center; cursor: pointer;
+  }
+  .history-item:active { background: var(--surface2); }
+  .history-date { font-size: 14px; font-weight: 600; }
+  .history-summary { font-size: 12px; color: var(--text-dim); }
+  .history-arrow { color: var(--text-dim); font-size: 18px; }
+
+  .empty-state { text-align: center; padding: 32px 16px; color: var(--text-dim); font-size: 15px; }
+
+  /* ========== ARCHIVE SCREEN ========== */
+  .archive-month { font-size: 15px; font-weight: 700; color: var(--text-dim); margin: 16px 0 8px; }
+  .archive-game {
+    background: var(--surface); border-radius: 10px; padding: 12px 14px;
+    margin-bottom: 8px; display: flex; justify-content: space-between;
+    align-items: center; cursor: pointer;
+  }
+  .archive-game:active { background: var(--surface2); }
+  .archive-teams { font-size: 15px; font-weight: 600; }
+  .archive-meta { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .archive-arrow { color: var(--text-dim); font-size: 18px; }
+  .archive-delete {
+    background: none; color: var(--red); font-size: 13px; padding: 4px 10px;
+    border-radius: 6px; margin-left: 8px;
+  }
+
+  /* Bottom fixed bar */
+  .bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding: 12px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 50;
+  }
+  .bottom-bar .btn-primary { margin: 0; }
+</style>
+</head>
+<body>
+
+<!-- ========== SETUP SCREEN ========== -->
+<div id="setup-screen" class="screen active">
+  <div class="header">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <h1>Lazy Basketball Stats</h1>
+        <h2>Set up your game</h2>
+      </div>
+      <button class="btn-secondary" onclick="showScreen('archive-screen');renderArchive()">Archive</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Game Info</h3>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <input type="text" id="home-team-input" placeholder="Home Team" oninput="saveGameInfo()">
+      <span style="align-self:center;color:var(--text-dim);font-weight:700;font-size:14px">vs</span>
+      <input type="text" id="away-team-input" placeholder="Away Team" oninput="saveGameInfo()">
+    </div>
+    <input type="date" id="game-date-input" style="font-family:inherit;font-size:16px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:12px 14px;width:100%;outline:none;color-scheme:dark" oninput="saveGameInfo()">
+  </div>
+
+  <div class="card">
+    <h3>Roster</h3>
+    <div id="roster-list" class="roster-list"></div>
+    <button class="btn-small" onclick="addPlayer()">+ Add Player</button>
+  </div>
+
+  <div class="card">
+    <h3>Stat Categories</h3>
+    <div id="categories-list" class="categories-list"></div>
+    <div class="add-cat-row">
+      <input type="text" id="new-cat-input" placeholder="New category..." onkeydown="if(event.key==='Enter')addCategory()">
+      <button class="btn-secondary" onclick="addCategory()">Add</button>
+    </div>
+  </div>
+
+  <div style="flex:1"></div>
+  <button class="btn-primary" id="start-game-btn" onclick="startGame()">Start Game</button>
+</div>
+
+<!-- ========== GAME SCREEN ========== -->
+<div id="game-screen" class="screen">
+  <div class="game-header">
+    <div>
+      <h1 id="game-title">Live Game</h1>
+      <div class="game-timer" id="game-timer">00:00</div>
+    </div>
+    <button class="btn-secondary" onclick="endGame()">End Game</button>
+  </div>
+
+  <!-- Quick scoreboard -->
+  <div class="scoreboard-scroll">
+    <div class="scoreboard" id="scoreboard"></div>
+  </div>
+
+  <!-- Mic button -->
+  <div class="mic-section">
+    <button class="mic-btn" id="mic-btn" onclick="toggleListening()">
+      <span id="mic-icon">&#x1F3A4;</span>
+    </button>
+    <div class="mic-label" id="mic-label">Tap to speak</div>
+    <div class="transcript-preview" id="transcript-preview"></div>
+  </div>
+
+  <!-- Manual input fallback -->
+  <div class="manual-section">
+    <button class="manual-toggle" onclick="toggleManual()">Or tap to enter manually</button>
+    <div class="manual-grid" id="manual-grid">
+      <h3>Select Player</h3>
+      <div class="manual-players" id="manual-players"></div>
+      <h3>Select Stat</h3>
+      <div class="manual-stats" id="manual-stats"></div>
+    </div>
+  </div>
+
+  <!-- Event feed -->
+  <div style="margin-top: 16px;">
+    <div class="feed-header">
+      <h3 style="margin-bottom:0">Recent Events</h3>
+      <span id="event-count" style="font-size:13px;color:var(--text-dim)">0 events</span>
+    </div>
+    <div class="event-feed" id="event-feed">
+      <div class="empty-state">No events yet. Tap the mic and start tracking!</div>
+    </div>
+  </div>
+
+  <!-- Feedback toast -->
+  <div class="feedback-toast" id="feedback-toast"></div>
+</div>
+
+<!-- ========== RECAP SCREEN ========== -->
+<div id="recap-screen" class="screen">
+  <div class="header">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1 id="recap-title">Game Recap</h1>
+      <button class="btn-secondary" onclick="showScreen('setup-screen')">Back</button>
+    </div>
+    <h2 id="recap-subtitle"></h2>
+  </div>
+
+  <div class="recap-table-wrap">
+    <table class="recap-table" id="recap-table"></table>
+  </div>
+
+  <div class="recap-actions">
+    <button class="btn-secondary" onclick="copyRecap()">Copy to Clipboard</button>
+    <button class="btn-secondary" onclick="shareRecap()">Share</button>
+  </div>
+
+  <div class="recap-actions" style="margin-top:8px">
+    <button class="btn-primary" onclick="saveAndNewGame()">Save & New Game</button>
+  </div>
+
+  <div class="recap-actions" style="margin-top:4px">
+    <button class="btn-secondary" onclick="showScreen('archive-screen');renderArchive()">View All Games</button>
+  </div>
+</div>
+
+<!-- ========== ARCHIVE SCREEN ========== -->
+<div id="archive-screen" class="screen">
+  <div class="header">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <h1>Archive</h1>
+        <h2>Past games by date</h2>
+      </div>
+      <button class="btn-secondary" onclick="showScreen('setup-screen')">Back</button>
+    </div>
+  </div>
+  <div id="archive-list"></div>
+</div>
+
+<script>
+// ========== STATE ==========
+let roster = [];
+let categories = ['Goal', 'Rebound', 'Steal', 'Assist', 'Turnover'];
+let events = [];
+let homeTeam = '';
+let awayTeam = '';
+let gameDate = '';
+let gameStartTime = null;
+let timerInterval = null;
+let selectedManualPlayer = null;
+let recognition = null;
+let isListening = false;
+
+// ========== LOCAL STORAGE ==========
+function save(key, val) { localStorage.setItem('bball_' + key, JSON.stringify(val)); }
+function load(key, fallback) {
+  try { const v = localStorage.getItem('bball_' + key); return v ? JSON.parse(v) : fallback; }
+  catch { return fallback; }
+}
+
+function loadState() {
+  roster = load('roster', []);
+  categories = load('categories', ['Goal', 'Rebound', 'Steal', 'Assist', 'Turnover']);
+  events = load('current_game', []);
+  homeTeam = load('home_team', '');
+  awayTeam = load('away_team', '');
+  gameDate = load('game_date', '');
+  if (roster.length === 0) {
+    roster = Array.from({ length: 5 }, () => '');
+  }
+}
+
+function saveRoster() { save('roster', roster); }
+function saveCategories() { save('categories', categories); }
+function saveEvents() { save('current_game', events); }
+function saveGameInfo() {
+  homeTeam = document.getElementById('home-team-input').value;
+  awayTeam = document.getElementById('away-team-input').value;
+  gameDate = document.getElementById('game-date-input').value;
+  save('home_team', homeTeam);
+  save('away_team', awayTeam);
+  save('game_date', gameDate);
+}
+
+// ========== SETUP SCREEN ==========
+function renderRoster() {
+  const list = document.getElementById('roster-list');
+  list.innerHTML = '';
+  roster.forEach((name, i) => {
+    const div = document.createElement('div');
+    div.className = 'roster-item';
+    div.innerHTML = `
+      <span class="num">${i + 1}</span>
+      <input type="text" value="${escHtml(name)}" placeholder="Player ${i + 1} name"
+        oninput="roster[${i}]=this.value;saveRoster();updateStartBtn()">
+      <button class="remove-player" onclick="removePlayer(${i})">&times;</button>
+    `;
+    list.appendChild(div);
+  });
+  updateStartBtn();
+}
+
+function addPlayer() {
+  roster.push('');
+  saveRoster();
+  renderRoster();
+  // Focus the new input
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('#roster-list input');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }, 50);
+}
+
+function removePlayer(i) {
+  if (roster.length <= 1) return;
+  roster.splice(i, 1);
+  saveRoster();
+  renderRoster();
+}
+
+function renderCategories() {
+  const list = document.getElementById('categories-list');
+  list.innerHTML = '';
+  categories.forEach((cat, i) => {
+    const span = document.createElement('span');
+    span.className = 'cat-chip';
+    span.innerHTML = `${escHtml(cat)} <button class="remove-cat" onclick="removeCategory(${i})">&times;</button>`;
+    list.appendChild(span);
+  });
+}
+
+function addCategory() {
+  const input = document.getElementById('new-cat-input');
+  const val = input.value.trim();
+  if (!val || categories.some(c => c.toLowerCase() === val.toLowerCase())) {
+    input.value = '';
+    return;
+  }
+  categories.push(val);
+  saveCategories();
+  renderCategories();
+  input.value = '';
+}
+
+function removeCategory(i) {
+  if (categories.length <= 1) return;
+  categories.splice(i, 1);
+  saveCategories();
+  renderCategories();
+}
+
+function updateStartBtn() {
+  const btn = document.getElementById('start-game-btn');
+  const filledPlayers = roster.filter(n => n.trim().length > 0);
+  btn.disabled = filledPlayers.length < 1 || categories.length < 1;
+}
+
+// ========== GAME SCREEN ==========
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+  // Filter out empty roster slots
+  roster = roster.filter(n => n.trim().length > 0);
+  saveRoster();
+  events = [];
+  saveEvents();
+  gameStartTime = Date.now();
+  selectedManualPlayer = null;
+
+  // Set game title from team names
+  const titleEl = document.getElementById('game-title');
+  if (homeTeam && awayTeam) {
+    titleEl.textContent = `${homeTeam} vs ${awayTeam}`;
+  } else {
+    titleEl.textContent = 'Live Game';
+  }
+
+  showScreen('game-screen');
+  renderScoreboard();
+  renderEventFeed();
+  renderManualInputs();
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  const el = document.getElementById('game-timer');
+  timerInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - gameStartTime) / 1000);
+    const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const s = String(elapsed % 60).padStart(2, '0');
+    el.textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+function renderScoreboard() {
+  const sb = document.getElementById('scoreboard');
+  sb.innerHTML = '';
+  roster.forEach(player => {
+    const total = events.filter(e => e.player === player).length;
+    const div = document.createElement('div');
+    div.className = 'sb-player';
+    div.innerHTML = `<div class="sb-name">${escHtml(player.split(' ')[0])}</div><div class="sb-total">${total}</div>`;
+    sb.appendChild(div);
+  });
+}
+
+function renderEventFeed() {
+  const feed = document.getElementById('event-feed');
+  const countEl = document.getElementById('event-count');
+  countEl.textContent = `${events.length} event${events.length !== 1 ? 's' : ''}`;
+
+  if (events.length === 0) {
+    feed.innerHTML = '<div class="empty-state">No events yet. Tap the mic and start tracking!</div>';
+    return;
+  }
+
+  feed.innerHTML = '';
+  // Show most recent first
+  const reversed = [...events].reverse();
+  reversed.forEach((ev, ri) => {
+    const i = events.length - 1 - ri;
+    const div = document.createElement('div');
+    div.className = 'event-item';
+    const time = new Date(ev.timestamp);
+    const timeStr = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    div.innerHTML = `
+      <span class="event-text"><strong>${escHtml(ev.player)}</strong> — ${escHtml(ev.stat)}</span>
+      <span class="event-time">${timeStr}</span>
+      <button class="undo-btn" onclick="undoEvent(${i})">Undo</button>
+    `;
+    feed.appendChild(div);
+  });
+}
+
+function addEvent(player, stat) {
+  events.push({ player, stat, timestamp: Date.now() });
+  saveEvents();
+  renderScoreboard();
+  renderEventFeed();
+  showToast(`${player}: ${stat}`, 'success');
+}
+
+function undoEvent(index) {
+  const ev = events[index];
+  events.splice(index, 1);
+  saveEvents();
+  renderScoreboard();
+  renderEventFeed();
+  showToast(`Removed: ${ev.player} ${ev.stat}`, 'error');
+}
+
+function showToast(msg, type) {
+  const toast = document.getElementById('feedback-toast');
+  toast.textContent = msg;
+  toast.className = 'feedback-toast ' + type + ' show';
+  setTimeout(() => toast.classList.remove('show'), 1500);
+}
+
+// ========== VOICE RECOGNITION ==========
+function initSpeech() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return null;
+  const rec = new SpeechRec();
+  rec.continuous = false;
+  rec.interimResults = true;
+  rec.lang = 'en-US';
+
+  rec.onresult = (e) => {
+    let transcript = '';
+    for (let i = 0; i < e.results.length; i++) {
+      transcript += e.results[i][0].transcript;
+    }
+    document.getElementById('transcript-preview').textContent = transcript;
+
+    // Only process final results
+    if (e.results[e.results.length - 1].isFinal) {
+      processTranscript(transcript);
+    }
+  };
+
+  rec.onerror = (e) => {
+    if (e.error === 'network') {
+      showToast('Voice requires HTTPS — see note below mic', 'error');
+      document.getElementById('mic-label').innerHTML =
+        'Voice needs a server. Run:<br><code style="font-size:12px;color:var(--orange)">ruby -run -e httpd . -p 8080</code><br>then open <a href="http://localhost:8080/basketball-stats.html" style="color:var(--accent)">localhost:8080</a>';
+    } else if (e.error === 'not-allowed') {
+      showToast('Microphone access denied — check browser settings', 'error');
+    } else if (e.error === 'no-speech') {
+      showToast('No speech detected', 'error');
+    } else if (e.error !== 'aborted') {
+      showToast('Mic error: ' + e.error, 'error');
+    }
+    stopListening();
+  };
+
+  rec.onend = () => {
+    stopListening();
+  };
+
+  return rec;
+}
+
+function toggleListening() {
+  // Check if we're on file:// protocol
+  if (location.protocol === 'file:') {
+    showToast('Voice needs localhost — see below', 'error');
+    document.getElementById('mic-label').innerHTML =
+      'Open via server instead:<br><a href="http://localhost:8080/basketball-stats.html" style="color:var(--accent)">localhost:8080/basketball-stats.html</a>';
+    return;
+  }
+
+  if (isListening) {
+    if (recognition) recognition.stop();
+    stopListening();
+  } else {
+    // Re-create recognition each time to avoid stale state
+    recognition = initSpeech();
+    if (!recognition) {
+      showToast('Speech recognition not supported in this browser', 'error');
+      document.getElementById('mic-label').textContent = 'Try Chrome for voice input';
+      return;
+    }
+    try {
+      recognition.start();
+      isListening = true;
+      document.getElementById('mic-btn').classList.add('listening');
+      document.getElementById('mic-label').textContent = 'Listening...';
+      document.getElementById('transcript-preview').textContent = '';
+    } catch (e) {
+      showToast('Could not start mic: ' + e.message, 'error');
+    }
+  }
+}
+
+function stopListening() {
+  isListening = false;
+  document.getElementById('mic-btn').classList.remove('listening');
+  document.getElementById('mic-label').textContent = 'Tap to speak';
+}
+
+function processTranscript(transcript) {
+  const t = transcript.toLowerCase().trim();
+
+  // Try to match a player
+  let matchedPlayer = null;
+  let bestPlayerLen = 0;
+
+  for (const player of roster) {
+    const full = player.toLowerCase();
+    const first = full.split(' ')[0];
+    const last = full.split(' ').slice(1).join(' ');
+
+    // Check full name first, then first name, then last name
+    if (t.includes(full) && full.length > bestPlayerLen) {
+      matchedPlayer = player;
+      bestPlayerLen = full.length;
+    } else if (first.length >= 2 && t.includes(first) && first.length > bestPlayerLen) {
+      matchedPlayer = player;
+      bestPlayerLen = first.length;
+    } else if (last && last.length >= 2 && t.includes(last) && last.length > bestPlayerLen) {
+      matchedPlayer = player;
+      bestPlayerLen = last.length;
+    }
+  }
+
+  // Try to match a category
+  let matchedStat = null;
+  for (const cat of categories) {
+    if (t.includes(cat.toLowerCase())) {
+      matchedStat = cat;
+      break;
+    }
+  }
+
+  if (matchedPlayer && matchedStat) {
+    addEvent(matchedPlayer, matchedStat);
+  } else if (!matchedPlayer && !matchedStat) {
+    showToast(`Not recognized: "${transcript}"`, 'error');
+  } else if (!matchedPlayer) {
+    showToast(`Player not found in: "${transcript}"`, 'error');
+  } else {
+    showToast(`Stat not found in: "${transcript}"`, 'error');
+  }
+}
+
+// ========== MANUAL INPUT ==========
+function renderManualInputs() {
+  const playersDiv = document.getElementById('manual-players');
+  const statsDiv = document.getElementById('manual-stats');
+
+  playersDiv.innerHTML = '';
+  roster.forEach(player => {
+    const btn = document.createElement('button');
+    btn.className = 'manual-player-btn';
+    btn.textContent = player;
+    btn.onclick = () => selectManualPlayer(player, btn);
+    playersDiv.appendChild(btn);
+  });
+
+  statsDiv.innerHTML = '';
+  categories.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'manual-stat-btn';
+    btn.textContent = cat;
+    btn.onclick = () => {
+      if (selectedManualPlayer) {
+        addEvent(selectedManualPlayer, cat);
+        // Deselect player
+        selectedManualPlayer = null;
+        document.querySelectorAll('.manual-player-btn').forEach(b => b.classList.remove('selected'));
+      } else {
+        showToast('Select a player first', 'error');
+      }
+    };
+    statsDiv.appendChild(btn);
+  });
+}
+
+function selectManualPlayer(player, btn) {
+  selectedManualPlayer = player;
+  document.querySelectorAll('.manual-player-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+
+function toggleManual() {
+  const grid = document.getElementById('manual-grid');
+  grid.classList.toggle('open');
+}
+
+// ========== END GAME / RECAP ==========
+function endGame() {
+  clearInterval(timerInterval);
+  if (recognition && isListening) recognition.stop();
+  stopListening();
+  showScreen('recap-screen');
+  renderRecap();
+}
+
+function renderRecap(overrideSubtitle) {
+  const table = document.getElementById('recap-table');
+  if (!overrideSubtitle) {
+    const elapsed = gameStartTime ? Math.floor((Date.now() - gameStartTime) / 1000) : 0;
+    const mins = Math.floor(elapsed / 60);
+    const parts = [];
+    if (homeTeam && awayTeam) parts.push(`${homeTeam} vs ${awayTeam}`);
+    if (gameDate) parts.push(new Date(gameDate + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }));
+    parts.push(`${mins} min`);
+    parts.push(`${events.length} events`);
+    document.getElementById('recap-subtitle').textContent = parts.join(' | ');
+  } else {
+    document.getElementById('recap-subtitle').textContent = overrideSubtitle;
+  }
+
+  document.getElementById('recap-title').textContent =
+    (homeTeam && awayTeam) ? `${homeTeam} vs ${awayTeam}` : 'Game Recap';
+
+  let html = '<thead><tr><th>Player</th>';
+  categories.forEach(cat => { html += `<th>${escHtml(cat)}</th>`; });
+  html += '<th>Total</th></tr></thead><tbody>';
+
+  const teamTotals = {};
+  categories.forEach(c => teamTotals[c] = 0);
+  let teamGrandTotal = 0;
+
+  roster.forEach(player => {
+    html += `<tr><td>${escHtml(player)}</td>`;
+    let rowTotal = 0;
+    categories.forEach(cat => {
+      const count = events.filter(e => e.player === player && e.stat === cat).length;
+      teamTotals[cat] += count;
+      rowTotal += count;
+      html += `<td${count > 0 ? ' class="highlight"' : ''}>${count}</td>`;
+    });
+    teamGrandTotal += rowTotal;
+    html += `<td>${rowTotal}</td></tr>`;
+  });
+
+  html += `<tr><td>TEAM TOTAL</td>`;
+  categories.forEach(cat => { html += `<td>${teamTotals[cat]}</td>`; });
+  html += `<td>${teamGrandTotal}</td></tr>`;
+  html += '</tbody>';
+  table.innerHTML = html;
+}
+
+function getRecapText() {
+  let text = '';
+  if (homeTeam && awayTeam) {
+    text += `${homeTeam} vs ${awayTeam}\n`;
+  }
+  if (gameDate) {
+    const d = new Date(gameDate + 'T12:00');
+    text += d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + '\n';
+  }
+  text += '='.repeat(40) + '\n\n';
+
+  // Build column widths
+  const colWidth = 10;
+  const nameWidth = Math.max(14, ...roster.map(p => p.length + 2));
+
+  text += 'Player'.padEnd(nameWidth);
+  categories.forEach(c => { text += c.padStart(colWidth); });
+  text += 'Total'.padStart(colWidth) + '\n';
+  text += '-'.repeat(nameWidth + categories.length * colWidth + colWidth) + '\n';
+
+  roster.forEach(player => {
+    text += player.padEnd(nameWidth);
+    let total = 0;
+    categories.forEach(cat => {
+      const count = events.filter(e => e.player === player && e.stat === cat).length;
+      total += count;
+      text += String(count).padStart(colWidth);
+    });
+    text += String(total).padStart(colWidth) + '\n';
+  });
+
+  return text;
+}
+
+function copyRecap() {
+  navigator.clipboard.writeText(getRecapText()).then(() => {
+    showToast('Copied!', 'success');
+  }).catch(() => {
+    showToast('Copy failed', 'error');
+  });
+  // Move toast to recap screen context
+  const toast = document.getElementById('feedback-toast');
+  document.getElementById('recap-screen').appendChild(toast);
+}
+
+function shareRecap() {
+  if (navigator.share) {
+    navigator.share({ title: 'Basketball Game Recap', text: getRecapText() }).catch(() => {});
+  } else {
+    copyRecap();
+  }
+}
+
+function saveAndNewGame() {
+  // Save to history
+  const history = load('game_history', []);
+  history.unshift({
+    date: gameDate || new Date().toISOString().split('T')[0],
+    savedAt: new Date().toISOString(),
+    homeTeam: homeTeam,
+    awayTeam: awayTeam,
+    roster: [...roster],
+    categories: [...categories],
+    events: [...events],
+    duration: gameStartTime ? Math.floor((Date.now() - gameStartTime) / 1000) : 0
+  });
+  save('game_history', history);
+
+  // Clear current game
+  events = [];
+  saveEvents();
+  gameStartTime = null;
+
+  // Back to setup
+  showScreen('setup-screen');
+  renderRoster();
+  renderCategories();
+}
+
+// ========== ARCHIVE ==========
+function renderArchive() {
+  const history = load('game_history', []);
+  const list = document.getElementById('archive-list');
+
+  if (history.length === 0) {
+    list.innerHTML = '<div class="empty-state">No past games yet</div>';
+    return;
+  }
+
+  // Group games by month
+  const grouped = {};
+  history.forEach((game, i) => {
+    const d = new Date(game.date + 'T12:00');
+    const key = d.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push({ game, index: i });
+  });
+
+  list.innerHTML = '';
+  for (const [month, games] of Object.entries(grouped)) {
+    const monthEl = document.createElement('div');
+    monthEl.className = 'archive-month';
+    monthEl.textContent = month;
+    list.appendChild(monthEl);
+
+    games.forEach(({ game, index }) => {
+      const div = document.createElement('div');
+      div.className = 'archive-game';
+      const d = new Date(game.date + 'T12:00');
+      const dateStr = d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+      const teams = (game.homeTeam && game.awayTeam)
+        ? `${escHtml(game.homeTeam)} vs ${escHtml(game.awayTeam)}`
+        : 'Game';
+      div.innerHTML = `
+        <div style="flex:1;cursor:pointer" onclick="viewArchiveGame(${index})">
+          <div class="archive-teams">${teams}</div>
+          <div class="archive-meta">${dateStr} &middot; ${game.events.length} events &middot; ${Math.floor((game.duration || 0) / 60)} min</div>
+        </div>
+        <button class="archive-delete" onclick="event.stopPropagation();deleteArchiveGame(${index})">Delete</button>
+        <span class="archive-arrow" onclick="viewArchiveGame(${index})" style="cursor:pointer">&rsaquo;</span>
+      `;
+      list.appendChild(div);
+    });
+  }
+}
+
+function viewArchiveGame(index) {
+  const history = load('game_history', []);
+  const game = history[index];
+  if (!game) return;
+
+  // Temporarily set state to show recap
+  const origRoster = roster;
+  const origCategories = categories;
+  const origEvents = events;
+  const origHome = homeTeam;
+  const origAway = awayTeam;
+
+  roster = game.roster;
+  categories = game.categories;
+  events = game.events;
+  homeTeam = game.homeTeam || '';
+  awayTeam = game.awayTeam || '';
+
+  const d = new Date(game.date + 'T12:00');
+  const dateStr = d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  const parts = [];
+  if (homeTeam && awayTeam) parts.push(`${homeTeam} vs ${awayTeam}`);
+  parts.push(dateStr);
+  parts.push(`${Math.floor((game.duration || 0) / 60)} min`);
+  parts.push(`${game.events.length} events`);
+
+  renderRecap(parts.join(' | '));
+  showScreen('recap-screen');
+
+  // Restore state
+  roster = origRoster;
+  categories = origCategories;
+  events = origEvents;
+  homeTeam = origHome;
+  awayTeam = origAway;
+}
+
+function deleteArchiveGame(index) {
+  if (!confirm('Delete this game from the archive?')) return;
+  const history = load('game_history', []);
+  history.splice(index, 1);
+  save('game_history', history);
+  renderArchive();
+}
+
+// ========== UTILITIES ==========
+function escHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ========== INIT ==========
+loadState();
+renderRoster();
+renderCategories();
+updateStartBtn();
+
+// Populate game info fields
+document.getElementById('home-team-input').value = homeTeam;
+document.getElementById('away-team-input').value = awayTeam;
+if (!gameDate) {
+  gameDate = new Date().toISOString().split('T')[0];
+  save('game_date', gameDate);
+}
+document.getElementById('game-date-input').value = gameDate;
+</script>
+</body>
+</html>
