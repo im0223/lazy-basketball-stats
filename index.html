@@ -1058,6 +1058,105 @@ function deleteArchiveGame(index) {
   renderArchive();
 }
 
+// ========== WATCH / SHORTCUT INTEGRATION ==========
+function handleURLCommand() {
+  const params = new URLSearchParams(window.location.search);
+  const addText = params.get('add');
+  if (!addText) return false;
+
+  // Load current state
+  loadState();
+
+  // Need at least a roster to match against
+  if (roster.length === 0) {
+    showShortcutResult(false, 'No roster set up yet');
+    return true;
+  }
+
+  const t = addText.toLowerCase().trim();
+
+  // Match player (same logic as voice)
+  let matchedPlayer = null;
+  let bestPlayerLen = 0;
+  for (const player of roster) {
+    const full = player.toLowerCase();
+    const first = full.split(' ')[0];
+    const last = full.split(' ').slice(1).join(' ');
+    if (t.includes(full) && full.length > bestPlayerLen) {
+      matchedPlayer = player; bestPlayerLen = full.length;
+    } else if (first.length >= 2 && t.includes(first) && first.length > bestPlayerLen) {
+      matchedPlayer = player; bestPlayerLen = first.length;
+    } else if (last && last.length >= 2 && t.includes(last) && last.length > bestPlayerLen) {
+      matchedPlayer = player; bestPlayerLen = last.length;
+    }
+  }
+
+  // Match stat
+  let matchedStat = null;
+  for (const cat of categories) {
+    if (t.includes(cat.toLowerCase())) {
+      matchedStat = cat; break;
+    }
+  }
+
+  if (matchedPlayer && matchedStat) {
+    events.push({ player: matchedPlayer, stat: matchedStat, timestamp: Date.now() });
+    saveEvents();
+    showShortcutResult(true, `${matchedPlayer}: ${matchedStat}`);
+  } else if (!matchedPlayer && !matchedStat) {
+    showShortcutResult(false, `Not recognized: "${addText}"`);
+  } else if (!matchedPlayer) {
+    showShortcutResult(false, `Player not found: "${addText}"`);
+  } else {
+    showShortcutResult(false, `Stat not found: "${addText}"`);
+  }
+
+  // Clean the URL without reloading
+  window.history.replaceState({}, '', window.location.pathname);
+  return true;
+}
+
+function showShortcutResult(success, message) {
+  // Hide all screens and show a full-screen confirmation
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+
+  let resultScreen = document.getElementById('shortcut-result');
+  if (!resultScreen) {
+    resultScreen = document.createElement('div');
+    resultScreen.id = 'shortcut-result';
+    resultScreen.className = 'screen';
+    document.body.appendChild(resultScreen);
+  }
+
+  const color = success ? 'var(--green)' : 'var(--red)';
+  const icon = success ? '&#x2705;' : '&#x274C;';
+  const eventCount = events.length;
+
+  resultScreen.innerHTML = `
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px">
+      <div style="font-size:64px">${icon}</div>
+      <div style="font-size:22px;font-weight:700;color:${color}">${escHtml(message)}</div>
+      <div style="font-size:15px;color:var(--text-dim)">${eventCount} total events this game</div>
+    </div>
+    <button class="btn-primary" onclick="showScreen('game-screen');renderScoreboard();renderEventFeed()" style="margin-top:auto">
+      Open Game View
+    </button>
+  `;
+  resultScreen.classList.add('active');
+
+  // Auto-close after 3 seconds (for Watch — it'll show briefly then Safari closes)
+  if (success) {
+    setTimeout(() => {
+      // Only auto-navigate if still on result screen
+      if (resultScreen.classList.contains('active')) {
+        showScreen('game-screen');
+        renderScoreboard();
+        renderEventFeed();
+      }
+    }, 3000);
+  }
+}
+
 // ========== UTILITIES ==========
 function escHtml(str) {
   const d = document.createElement('div');
@@ -1067,18 +1166,23 @@ function escHtml(str) {
 
 // ========== INIT ==========
 loadState();
-renderRoster();
-renderCategories();
-updateStartBtn();
 
-// Populate game info fields
-document.getElementById('home-team-input').value = homeTeam;
-document.getElementById('away-team-input').value = awayTeam;
-if (!gameDate) {
-  gameDate = new Date().toISOString().split('T')[0];
-  save('game_date', gameDate);
+// Check for Shortcut/Watch URL command first
+if (!handleURLCommand()) {
+  // Normal app startup
+  renderRoster();
+  renderCategories();
+  updateStartBtn();
+
+  // Populate game info fields
+  document.getElementById('home-team-input').value = homeTeam;
+  document.getElementById('away-team-input').value = awayTeam;
+  if (!gameDate) {
+    gameDate = new Date().toISOString().split('T')[0];
+    save('game_date', gameDate);
+  }
+  document.getElementById('game-date-input').value = gameDate;
 }
-document.getElementById('game-date-input').value = gameDate;
 </script>
 </body>
 </html>
